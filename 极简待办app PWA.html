@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>极简待办</title>
+
+  <!-- PWA 必需 meta 标签 -->
+  <meta name="theme-color" content="#c4553a" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#e0734f" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="极简待办">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="application-name" content="极简待办">
+  <meta name="description" content="一个极简、美观的待办事项应用，支持离线使用">
+
+  <!-- Apple 启动图（通过 SVG data URI 动态生成，无需额外图片） -->
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%23c4553a'/><text x='90' y='115' text-anchor='middle' font-size='80' fill='white'>✓</text></svg>">
+
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    /* ========== CSS 变量 / 设计令牌 ========== */
+    :root {
+      --bg: #f5f0eb;
+      --bg-secondary: #ede7e0;
+      --fg: #1a1612;
+      --fg-muted: #8a7e72;
+      --accent: #c4553a;
+      --accent-hover: #a8432c;
+      --accent-glow: rgba(196, 85, 58, 0.15);
+      --card: #fffcf8;
+      --card-hover: #fff8f2;
+      --border: rgba(26, 22, 18, 0.08);
+      --border-strong: rgba(26, 22, 18, 0.15);
+      --shadow: 0 1px 3px rgba(26, 22, 18, 0.06), 0 4px 12px rgba(26, 22, 18, 0.04);
+      --shadow-lg: 0 4px 16px rgba(26, 22, 18, 0.08), 0 12px 40px rgba(26, 22, 18, 0.06);
+      --check-bg: #c4553a;
+      --check-border: #c4553a;
+      --toast-bg: #1a1612;
+      --toast-fg: #f5f0eb;
+      --completed-fg: #b8ae9f;
+      --delete-color: #c4553a;
+      --delete-hover: #a8432c;
+      --filter-active-bg: #c4553a;
+      --filter-active-fg: #fffcf8;
+      --filter-bg: rgba(26, 22, 18, 0.05);
+      --filter-fg: #8a7e72;
+      --input-bg: #fffcf8;
+      --blob1: rgba(196, 85, 58, 0.06);
+      --blob2: rgba(218, 165, 100, 0.06);
+      --blob3: rgba(120, 80, 60, 0.04);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --pwa-install-bar-bg: #1a1612;
+      --pwa-install-bar-fg: #f5f0eb;
+    }
+
+    [data-theme="dark"] {
+      --bg: #141210;
+      --bg-secondary: #1c1916;
+      --fg: #e8e0d6;
+      --fg-muted: #7a7068;
+      --accent: #e0734f;
+      --accent-hover: #f08a68;
+      --accent-glow: rgba(224, 115, 79, 0.12);
+      --card: #1e1b18;
+      --card-hover: #252220;
+      --border: rgba(232, 224, 214, 0.06);
+      --border-strong: rgba(232, 224, 214, 0.12);
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 4px 12px rgba(0, 0, 0, 0.15);
+      --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.3), 0 12px 40px rgba(0, 0, 0, 0.2);
+      --check-bg: #e0734f;
+      --check-border: #e0734f;
+      --toast-bg: #e8e0d6;
+      --toast-fg: #141210;
+      --completed-fg: #4a443e;
+      --delete-color: #e0734f;
+      --delete-hover: #f08a68;
+      --filter-active-bg: #e0734f;
+      --filter-active-fg: #141210;
+      --filter-bg: rgba(232, 224, 214, 0.06);
+      --filter-fg: #7a7068;
+      --input-bg: #1a1714;
+      --blob1: rgba(224, 115, 79, 0.04);
+      --blob2: rgba(218, 165, 100, 0.03);
+      --blob3: rgba(120, 80, 60, 0.03);
+      --pwa-install-bar-bg: #e8e0d6;
+      --pwa-install-bar-fg: #141210;
+    }
+
+    /* ========== 全局重置 ========== */
+    *, *::before, *::after {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    body {
+      font-family: 'Noto Sans SC', sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      min-height: 100vh;
+      min-height: 100dvh;
+      transition: background 0.5s ease, color 0.4s ease;
+      overflow-x: hidden;
+      /* PWA 独立模式下隐藏 overscroll */
+      overscroll-behavior: none;
+    }
+
+    /* ========== 背景装饰 ========== */
+    .bg-decor {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .bg-blob {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(80px);
+      animation: blobFloat 20s ease-in-out infinite;
+    }
+
+    .bg-blob:nth-child(1) {
+      width: 500px;
+      height: 500px;
+      background: var(--blob1);
+      top: -10%;
+      right: -5%;
+    }
+
+    .bg-blob:nth-child(2) {
+      width: 400px;
+      height: 400px;
+      background: var(--blob2);
+      bottom: -5%;
+      left: -10%;
+      animation-delay: -7s;
+    }
+
+    .bg-blob:nth-child(3) {
+      width: 300px;
+      height: 300px;
+      background: var(--blob3);
+      top: 40%;
+      left: 50%;
+      animation-delay: -14s;
+    }
+
+    @keyframes blobFloat {
+      0%, 100% { transform: translate(0, 0) scale(1); }
+      25% { transform: translate(30px, -40px) scale(1.05); }
+      50% { transform: translate(-20px, 20px) scale(0.95); }
+      75% { transform: translate(15px, 30px) scale(1.02); }
+    }
+
+    .bg-grid {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(var(--border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border) 1px, transparent 1px);
+      background-size: 60px 60px;
+      opacity: 0.4;
+    }
+
+    /* ========== PWA 安装提示条 ========== */
+    .pwa-install-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 100;
+      background: var(--pwa-install-bar-bg);
+      color: var(--pwa-install-bar-fg);
+      padding: 14px 20px;
+      padding-bottom: calc(14px + var(--safe-bottom));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      transform: translateY(100%);
+      transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+    }
+
+    .pwa-install-bar.show {
+      transform: translateY(0);
+    }
+
+    .pwa-install-text {
+      font-size: 0.85rem;
+      font-weight: 500;
+      flex: 1;
+    }
+
+    .pwa-install-actions {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .pwa-install-btn {
+      padding: 8px 18px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-family: 'Noto Sans SC', sans-serif;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .pwa-install-btn:active { transform: scale(0.95); }
+
+    .pwa-dismiss-btn {
+      padding: 8px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-family: 'Noto Sans SC', sans-serif;
+      cursor: pointer;
+      background: transparent;
+      color: var(--pwa-install-bar-fg);
+      opacity: 0.6;
+      transition: opacity 0.2s;
+    }
+
+    .pwa-dismiss-btn:hover { opacity: 1; }
+
+    /* ========== 离线指示器 ========== */
+    .offline-badge {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: 50%;
+      transform: translateX(-50%) translateY(-60px);
+      z-index: 100;
+      background: var(--toast-bg);
+      color: var(--toast-fg);
+      padding: 6px 16px;
+      border-radius: 20px;
+      font-size: 0.78rem;
+      font-weight: 500;
+      box-shadow: var(--shadow-lg);
+      transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    .offline-badge.show {
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ========== 主容器 ========== */
+    .app-container {
+      position: relative;
+      z-index: 1;
+      max-width: 520px;
+      margin: 0 auto;
+      padding: calc(40px + var(--safe-top)) 20px calc(80px + var(--safe-bottom));
+    }
+
+    /* ========== 头部 ========== */
+    .app-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 40px;
+    }
+
+    .app-title {
+      font-size: 2rem;
+      font-weight: 900;
+      letter-spacing: -0.03em;
+      line-height: 1;
+      color: var(--fg);
+    }
+
+    .app-title-accent {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--accent);
+      border-radius: 50%;
+      margin-left: 4px;
+      vertical-align: super;
+      animation: pulse 2.5s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.5; transform: scale(0.7); }
+    }
+
+    .theme-toggle {
+      width: 44px;
+      height: 44px;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 12px;
+      background: var(--card);
+      color: var(--fg);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      transition: all 0.3s ease;
+      box-shadow: var(--shadow);
+    }
+
+    .theme-toggle:hover {
+      border-color: var(--accent);
+      box-shadow: var(--shadow-lg);
+      transform: scale(1.05);
+    }
+
+    .theme-toggle:active { transform: scale(0.95); }
+
+    /* ========== 输入区域 ========== */
+    .input-section { margin-bottom: 24px; }
+
+    .input-wrapper {
+      display: flex;
+      gap: 10px;
+      background: var(--card);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 6px;
+      box-shadow: var(--shadow);
+      transition: all 0.3s ease;
+    }
+
+    .input-wrapper:focus-within {
+      border-color: var(--accent);
+      box-shadow: var(--shadow-lg), 0 0 0 4px var(--accent-glow);
+    }
+
+    .todo-input {
+      flex: 1;
+      border: none;
+      outline: none;
+      background: transparent;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      font-family: 'Noto Sans SC', sans-serif;
+      color: var(--fg);
+    }
+
+    .todo-input::placeholder { color: var(--fg-muted); }
+
+    .add-btn {
+      padding: 12px 24px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      font-family: 'Noto Sans SC', sans-serif;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      white-space: nowrap;
+    }
+
+    .add-btn:hover {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+
+    .add-btn:active { transform: translateY(0) scale(0.97); }
+
+    /* ========== 进度条 ========== */
+    .progress-section { margin-bottom: 24px; }
+
+    .progress-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 8px;
+    }
+
+    .progress-label {
+      font-size: 0.8rem;
+      color: var(--fg-muted);
+      font-weight: 400;
+    }
+
+    .progress-pct {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+
+    .progress-track {
+      height: 4px;
+      background: var(--border-strong);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 4px;
+      transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+      min-width: 0;
+    }
+
+    /* ========== 过滤器 ========== */
+    .filter-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 20px;
+    }
+
+    .filter-btn {
+      padding: 7px 16px;
+      border: none;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      font-family: 'Noto Sans SC', sans-serif;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      background: var(--filter-bg);
+      color: var(--filter-fg);
+    }
+
+    .filter-btn:hover { background: var(--border-strong); }
+
+    .filter-btn.active {
+      background: var(--filter-active-bg);
+      color: var(--filter-active-fg);
+      box-shadow: 0 2px 8px var(--accent-glow);
+    }
+
+    /* ========== 任务列表 ========== */
+    .todo-list {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .todo-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.2s ease;
+      animation: slideIn 0.35s ease forwards;
+    }
+
+    .todo-item:last-child { border-bottom: none; }
+    .todo-item:hover { background: var(--card-hover); }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes slideOut {
+      from { opacity: 1; transform: translateX(0); max-height: 80px; }
+      to { opacity: 0; transform: translateX(40px); max-height: 0; padding-top: 0; padding-bottom: 0; }
+    }
+
+    .todo-item.removing {
+      animation: slideOut 0.35s ease forwards;
+      overflow: hidden;
+    }
+
+    .todo-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* 自定义复选框 */
+    .custom-checkbox {
+      position: relative;
+      width: 22px;
+      height: 22px;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .custom-checkbox input {
+      position: absolute;
+      opacity: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+      z-index: 2;
+      margin: 0;
+    }
+
+    .checkmark {
+      position: absolute;
+      inset: 0;
+      border: 2px solid var(--check-border);
+      border-radius: 7px;
+      transition: all 0.25s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .checkmark svg {
+      width: 12px;
+      height: 12px;
+      stroke: #fff;
+      stroke-width: 3;
+      fill: none;
+      opacity: 0;
+      transform: scale(0.5);
+      transition: all 0.2s ease;
+    }
+
+    .custom-checkbox input:checked + .checkmark {
+      background: var(--check-bg);
+      border-color: var(--check-bg);
+    }
+
+    .custom-checkbox input:checked + .checkmark svg {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .custom-checkbox input:focus-visible + .checkmark {
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .todo-text {
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: var(--fg);
+      transition: all 0.3s ease;
+      word-break: break-word;
+    }
+
+    .todo-text.completed {
+      text-decoration: line-through;
+      color: var(--completed-fg);
+    }
+
+    .delete-btn {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--fg-muted);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+      opacity: 0;
+    }
+
+    .todo-item:hover .delete-btn { opacity: 1; }
+
+    .delete-btn:hover {
+      background: var(--accent-glow);
+      color: var(--delete-color);
+    }
+
+    .delete-btn:active { transform: scale(0.9); }
+    .delete-btn svg { width: 16px; height: 16px; }
+
+    /* 空状态 */
+    .empty-state {
+      padding: 48px 20px;
+      text-align: center;
+      color: var(--fg-muted);
+    }
+
+    .empty-icon {
+      font-size: 2.5rem;
+      margin-bottom: 12px;
+      opacity: 0.3;
+      display: block;
+    }
+
+    .empty-text {
+      font-size: 0.9rem;
+      font-weight: 400;
+    }
+
+    /* ========== 统计栏 ========== */
+    .stats-bar {
+      margin-top: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0 4px;
+    }
+
+    .stats-text {
+      font-size: 0.8rem;
+      color: var(--fg-muted);
+      font-weight: 400;
+    }
+
+    .clear-completed-btn {
+      font-size: 0.8rem;
+      color: var(--fg-muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: 'Noto Sans SC', sans-serif;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .clear-completed-btn:hover {
+      color: var(--delete-color);
+      background: var(--accent-glow);
+    }
+
+    /* ========== Toast ========== */
+    .toast-container {
+      position: fixed;
+      bottom: calc(32px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 101;
+      pointer-events: none;
+    }
+
+    .toast {
+      background: var(--toast-bg);
+      color: var(--toast-fg);
+      padding: 10px 20px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+      opacity: 0;
+      transform: translateY(12px);
+      transition: all 0.3s ease;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ========== 响应式 ========== */
+    @media (max-width: 480px) {
+      .app-container { padding: calc(24px + var(--safe-top)) 16px calc(60px + var(--safe-bottom)); }
+      .app-title { font-size: 1.6rem; }
+      .add-btn { padding: 12px 16px; font-size: 0.85rem; }
+      .delete-btn { opacity: 1; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 背景装饰 -->
+  <div class="bg-decor" aria-hidden="true">
+    <div class="bg-blob"></div>
+    <div class="bg-blob"></div>
+    <div class="bg-blob"></div>
+  </div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <!-- 离线指示器 -->
+  <div class="offline-badge" id="offlineBadge" aria-live="polite">当前处于离线模式</div>
+
+  <!-- 主应用 -->
+  <div class="app-container">
+    <header class="app-header">
+      <h1 class="app-title">极简待办<span class="app-title-accent"></span></h1>
+      <button class="theme-toggle" id="themeToggle" aria-label="切换主题">
+        <span id="themeIcon">🌙</span>
+      </button>
+    </header>
+
+    <section class="input-section">
+      <div class="input-wrapper" id="inputWrapper">
+        <input type="text" class="todo-input" id="todoInput" placeholder="写下你要做的事..." aria-label="新任务内容" autocomplete="off" />
+        <button class="add-btn" id="addBtn">添加</button>
+      </div>
+    </section>
+
+    <section class="progress-section" id="progressSection" style="display: none;">
+      <div class="progress-header">
+        <span class="progress-label">完成进度</span>
+        <span class="progress-pct" id="progressPct">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <nav class="filter-bar" aria-label="任务过滤">
+      <button class="filter-btn active" data-filter="all">全部</button>
+      <button class="filter-btn" data-filter="active">进行中</button>
+      <button class="filter-btn" data-filter="completed">已完成</button>
+    </nav>
+
+    <main class="todo-list" id="todoList" role="list" aria-label="任务列表"></main>
+
+    <div class="stats-bar" id="statsBar" style="display: none;">
+      <span class="stats-text" id="statsText"></span>
+      <button class="clear-completed-btn" id="clearCompletedBtn">清除已完成</button>
+    </div>
+  </div>
+
+  <!-- PWA 安装提示条 -->
+  <div class="pwa-install-bar" id="pwaInstallBar">
+    <span class="pwa-install-text">添加到主屏幕，获得更好的体验</span>
+    <div class="pwa-install-actions">
+      <button class="pwa-dismiss-btn" id="pwaDismissBtn">以后再说</button>
+      <button class="pwa-install-btn" id="pwaInstallBtn">立即添加</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-container">
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script>
+    // ===================================================================
+    // PWA 核心配置
+    // ===================================================================
+
+    // 1. 动态注入 Web App Manifest
+    //    因为单文件环境中无法提供独立的 manifest.json 文件，
+    //    所以通过 Blob URL + link[rel=manifest] 动态注入。
+    //    部署到服务器后，建议替换为静态 manifest.json 文件。
+    const manifestData = {
+      name: '极简待办',
+      short_name: '待办',
+      description: '一个极简、美观的待办事项应用，支持离线使用',
+      start_url: './',
+      display: 'standalone',
+      background_color: '#f5f0eb',
+      theme_color: '#c4553a',
+      orientation: 'portrait-primary',
+      // 使用 SVG data URI 作为图标，无需额外图片文件
+      icons: [
+        {
+          src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='108' fill='%23c4553a'/%3E%3Ctext x='256' y='340' text-anchor='middle' font-size='260' fill='white' font-family='sans-serif'%3E%E2%9C%93%3C/text%3E%3C/svg%3E",
+          sizes: "512x512",
+          type: "image/svg+xml",
+          purpose: "any maskable"
+        },
+        {
+          src: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23c4553a'/%3E%3Ctext x='96' y='130' text-anchor='middle' font-size='100' fill='white' font-family='sans-serif'%3E%E2%9C%93%3C/text%3E%3C/svg%3E",
+          sizes: "192x192",
+          type: "image/svg+xml",
+          purpose: "any maskable"
+        }
+      ],
+      categories: ['productivity', 'utilities'],
+      lang: 'zh-CN'
+    };
+
+    const manifestBlob = new Blob([JSON.stringify(manifestData)], { type: 'application/json' });
+    const manifestUrl = URL.createObjectURL(manifestBlob);
+    const manifestLink = document.createElement('link');
+    manifestLink.rel = 'manifest';
+    manifestLink.href = manifestUrl;
+    document.head.appendChild(manifestLink);
+
+    // 2. 注册 Service Worker（内联方式）
+    //    Service Worker 脚本通过 Blob URL 注册，实现离线缓存。
+    //    策略：Cache First（优先缓存，离线时直接返回缓存内容）
+    const swCode = `
+      const CACHE_NAME = 'todo-pwa-v1';
+
+      // 安装时预缓存当前页面
+      self.addEventListener('install', (event) => {
+        event.waitUntil(
+          caches.open(CACHE_NAME).then((cache) => {
+            return cache.addAll([
+              './',
+              './index.html'
+            ]);
+          })
+        );
+        // 立即激活，不等待旧 SW 被替换
+        self.skipWaiting();
+      });
+
+      // 激活时清理旧版本缓存
+      self.addEventListener('activate', (event) => {
+        event.waitUntil(
+          caches.keys().then((keys) => {
+            return Promise.all(
+              keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+            );
+          })
+        );
+        // 立即控制所有客户端
+        self.clients.claim();
+      });
+
+      // 请求拦截：Cache First 策略
+      self.addEventListener('fetch', (event) => {
+        // 只处理 GET 请求
+        if (event.request.method !== 'GET') return;
+
+        event.respondWith(
+          caches.match(event.request).then((cached) => {
+            if (cached) {
+              // 有缓存则返回缓存，同时后台更新
+              fetch(event.request).then((response) => {
+                if (response && response.status === 200) {
+                  caches.open(CACHE_NAME).then((cache) => {
+                    cache.put(event.request, response);
+                  });
+                }
+              }).catch(() => {});
+              return cached;
+            }
+            // 无缓存则请求网络并缓存
+            return fetch(event.request).then((response) => {
+              if (!response || response.status !== 200) return response;
+              const clone = response.clone();
+              caches.open(CACHE_NAME).then((cache) => {
+                cache.put(event.request, clone);
+              });
+              return response;
+            }).catch(() => {
+              // 网络失败且无缓存，返回离线回退页
+              return caches.match('./index.html');
+            });
+          })
+        );
+      });
+    `;
+
+    if ('serviceWorker' in navigator) {
+      const swBlob = new Blob([swCode], { type: 'application/javascript' });
+      const swUrl = URL.createObjectURL(swBlob);
+
+      navigator.serviceWorker.register(swUrl, { scope: './' }).then((reg) => {
+        console.log('[PWA] Service Worker 已注册，作用域:', reg.scope);
+      }).catch((err) => {
+        // Blob URL 注册的 SW 在某些浏览器可能受限（如 Firefox）
+        // 部署到服务器后应替换为独立 sw.js 文件
+        console.warn('[PWA] Service Worker 注册失败（单文件环境限制）:', err.message);
+      });
+    }
+
+    // 3. PWA 安装提示（`beforeinstallprompt` 事件）
+    let deferredPrompt = null;
+    const pwaInstallBar = document.getElementById('pwaInstallBar');
+    const pwaInstallBtn = document.getElementById('pwaInstallBtn');
+    const pwaDismissBtn = document.getElementById('pwaDismissBtn');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      // 3秒后显示安装提示（避免一打开就弹）
+      setTimeout(() => {
+        const dismissed = localStorage.getItem('pwaDismissed');
+        if (!dismissed) {
+          pwaInstallBar.classList.add('show');
+        }
+      }, 3000);
+    });
+
+    pwaInstallBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      console.log('[PWA] 安装结果:', outcome);
+      deferredPrompt = null;
+      pwaInstallBar.classList.remove('show');
+      if (outcome === 'accepted') {
+        showToast('已添加到主屏幕');
+      }
+    });
+
+    pwaDismissBtn.addEventListener('click', () => {
+      pwaInstallBar.classList.remove('show');
+      localStorage.setItem('pwaDismissed', '1');
+      // 7天后再次提示
+      setTimeout(() => localStorage.removeItem('pwaDismissed'), 7 * 24 * 60 * 60 * 1000);
+    });
+
+    // 监听安装完成事件
+    window.addEventListener('appinstalled', () => {
+      console.log('[PWA] 应用已安装');
+      deferredPrompt = null;
+      pwaInstallBar.classList.remove('show');
+    });
+
+    // 4. 离线/在线状态检测
+    const offlineBadge = document.getElementById('offlineBadge');
+
+    function updateOnlineStatus() {
+      if (!navigator.onLine) {
+        offlineBadge.classList.add('show');
+      } else {
+        offlineBadge.classList.remove('show');
+      }
+    }
+
+    window.addEventListener('online', () => {
+      updateOnlineStatus();
+      showToast('网络已恢复');
+    });
+
+    window.addEventListener('offline', () => {
+      updateOnlineStatus();
+    });
+
+    // 初始检测
+    updateOnlineStatus();
+
+
+    // ===================================================================
+    // 应用逻辑（与之前相同）
+    // ===================================================================
+
+    const state = {
+      todos: [],
+      filter: 'all',
+      darkMode: false,
+    };
+
+    const $ = (sel) => document.querySelector(sel);
+    const todoInput = $('#todoInput');
+    const addBtn = $('#addBtn');
+    const todoList = $('#todoList');
+    const themeToggle = $('#themeToggle');
+    const themeIcon = $('#themeIcon');
+    const progressSection = $('#progressSection');
+    const progressFill = $('#progressFill');
+    const progressPct = $('#progressPct');
+    const statsBar = $('#statsBar');
+    const statsText = $('#statsText');
+    const clearCompletedBtn = $('#clearCompletedBtn');
+    const toastEl = $('#toast');
+    const filterBtns = document.querySelectorAll('.filter-btn');
+
+    // 本地存储
+    function loadState() {
+      try {
+        const savedTodos = localStorage.getItem('todos');
+        const savedDark = localStorage.getItem('darkMode');
+        if (savedTodos) state.todos = JSON.parse(savedTodos);
+        if (savedDark !== null) state.darkMode = JSON.parse(savedDark);
+      } catch (e) {
+        console.warn('读取本地存储失败', e);
+      }
+    }
+
+    function saveTodos() {
+      localStorage.setItem('todos', JSON.stringify(state.todos));
+    }
+
+    function saveDarkMode() {
+      localStorage.setItem('darkMode', JSON.stringify(state.darkMode));
+    }
+
+    // 主题切换
+    function applyTheme() {
+      if (state.darkMode) {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        themeIcon.textContent = '☀️';
+        // 动态更新 theme-color meta 标签
+        updateThemeColorMeta('#e0734f');
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+        themeIcon.textContent = '🌙';
+        updateThemeColorMeta('#c4553a');
+      }
+      saveDarkMode();
+    }
+
+    function updateThemeColorMeta(color) {
+      const metas = document.querySelectorAll('meta[name="theme-color"]');
+      // 只更新没有 media 条件的或匹配的
+      metas.forEach(m => {
+        if (!m.media || m.media.includes(state.darkMode ? 'dark' : 'light')) {
+          m.content = color;
+        }
+      });
+    }
+
+    themeToggle.addEventListener('click', () => {
+      state.darkMode = !state.darkMode;
+      applyTheme();
+    });
+
+    // Toast
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.remove('show');
+      }, 1800);
+    }
+
+    // 添加任务
+    function addTodo() {
+      const text = todoInput.value.trim();
+      if (!text) {
+        const wrapper = document.getElementById('inputWrapper');
+        wrapper.style.animation = 'none';
+        wrapper.offsetHeight;
+        wrapper.style.animation = 'shake 0.4s ease';
+        return;
+      }
+      state.todos.unshift({
+        id: Date.now(),
+        text: text,
+        completed: false,
+      });
+      todoInput.value = '';
+      saveTodos();
+      render();
+      showToast('已添加任务');
+    }
+
+    // 抖动动画注入
+    const shakeStyle = document.createElement('style');
+    shakeStyle.textContent = `
+      @keyframes shake {
+        0%, 100% { transform: translateX(0); }
+        20% { transform: translateX(-6px); }
+        40% { transform: translateX(6px); }
+        60% { transform: translateX(-4px); }
+        80% { transform: translateX(4px); }
+      }
+    `;
+    document.head.appendChild(shakeStyle);
+
+    addBtn.addEventListener('click', addTodo);
+    todoInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') addTodo();
+    });
+
+    // 切换完成
+    function toggleTodo(id) {
+      const todo = state.todos.find(t => t.id === id);
+      if (todo) {
+        todo.completed = !todo.completed;
+        saveTodos();
+        render();
+      }
+    }
+
+    // 删除任务
+    function deleteTodo(id) {
+      const el = document.querySelector(`[data-id="${id}"]`);
+      if (el) {
+        el.classList.add('removing');
+        el.addEventListener('animationend', () => {
+          state.todos = state.todos.filter(t => t.id !== id);
+          saveTodos();
+          render();
+          showToast('已删除任务');
+        }, { once: true });
+      }
+    }
+
+    // 清除已完成
+    clearCompletedBtn.addEventListener('click', () => {
+      const count = state.todos.filter(t => t.completed).length;
+      if (count === 0) return;
+      state.todos = state.todos.filter(t => !t.completed);
+      saveTodos();
+      render();
+      showToast(`已清除 ${count} 个任务`);
+    });
+
+    // 过滤器
+    filterBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filter = btn.dataset.filter;
+        filterBtns.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        render();
+      });
+    });
+
+    function getFilteredTodos() {
+      if (state.filter === 'active') return state.todos.filter(t => !t.completed);
+      if (state.filter === 'completed') return state.todos.filter(t => t.completed);
+      return state.todos;
+    }
+
+    // 渲染
+    function render() {
+      const filtered = getFilteredTodos();
+      const total = state.todos.length;
+      const completedCount = state.todos.filter(t => t.completed).length;
+      const pct = total > 0 ? Math.round((completedCount / total) * 100) : 0;
+
+      if (total > 0) {
+        progressSection.style.display = 'block';
+        progressFill.style.width = pct + '%';
+        progressPct.textContent = pct + '%';
+      } else {
+        progressSection.style.display = 'none';
+      }
+
+      if (total > 0) {
+        statsBar.style.display = 'flex';
+        statsText.textContent = `共 ${total} 个任务，${completedCount} 个已完成`;
+        clearCompletedBtn.style.display = completedCount > 0 ? 'inline-block' : 'none';
+      } else {
+        statsBar.style.display = 'none';
+      }
+
+      if (filtered.length === 0) {
+        const emptyMsgs = {
+          all: '还没有任何任务，开始添加吧',
+          active: '没有进行中的任务',
+          completed: '没有已完成的任务',
+        };
+        todoList.innerHTML = `
+          <div class="empty-state">
+            <span class="empty-icon">◉</span>
+            <p class="empty-text">${emptyMsgs[state.filter]}</p>
+          </div>
+        `;
+        return;
+      }
+
+      todoList.innerHTML = filtered.map((todo, i) => `
+        <div class="todo-item" data-id="${todo.id}" role="listitem" style="animation-delay: ${i * 0.03}s">
+          <div class="todo-left">
+            <label class="custom-checkbox">
+              <input type="checkbox" ${todo.completed ? 'checked' : ''} aria-label="标记完成：${todo.text}" />
+              <span class="checkmark">
+                <svg viewBox="0 0 16 16">
+                  <polyline points="3.5 8 6.5 11 12.5 5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </span>
+            </label>
+            <span class="todo-text ${todo.completed ? 'completed' : ''}">${escapeHtml(todo.text)}</span>
+          </div>
+          <button class="delete-btn" aria-label="删除任务：${todo.text}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+      `).join('');
+
+      todoList.querySelectorAll('.custom-checkbox input').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const id = Number(e.target.closest('.todo-item').dataset.id);
+          toggleTodo(id);
+        });
+      });
+
+      todoList.querySelectorAll('.delete-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const id = Number(e.target.closest('.todo-item').dataset.id);
+          deleteTodo(id);
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement('div');
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    // 初始化
+    loadState();
+    applyTheme();
+    render();
+  </script>
+</body>
+</html>
